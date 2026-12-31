@@ -26,6 +26,7 @@ app.whenReady().then(async () => {
     p.close(); ok('cats never take focus', !w.isFocused());
     console.log('windows', JSON.stringify(listWindows())); console.log('ledges', await js('JSON.stringify(life.platforms)'));
     if (process.env.NEED_WINDOW) ok('finds the open window', listWindows().length > 0);
+    if (process.env.NEED_WINDOW) ok('has somewhere to climb', await js('life.platforms.length > 1'));
     if (await js('life.platforms.length > 1')) {
       await js(`life.end(); life.sceneName='test'; { const p = life.platforms[1]; life.scene = life.go(life.badmas, p.id, (p.x1 + p.x2) / 2, true); } 0`);
       let top = false; ok('climbs onto a window', await until(async () => { if (!top && await js('life.badmas.air')) { top = true; await shot('climbing'); } return js(`!['floor', null].includes(life.badmas.plat)`); }, 25000)); await shot('on-window');

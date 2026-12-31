@@ -77,7 +77,7 @@ In the settings, turn off **Start with Windows** (Mac: **Open when I log in**) i
 ## Good to know
 
 - The cats live on your main screen only.
-- When a window is maximized, they walk just below its tabs, because there's no room above it.
+- When a window is maximized or close to the top of the screen, they walk just below its tabs, because there's no room above it.
 
 ## Run it from the code
 

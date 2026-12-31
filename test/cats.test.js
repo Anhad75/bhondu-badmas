@@ -69,3 +69,7 @@ test('broken settings fall back to safe ones', () => {
   const { clean, DEFAULTS } = require('../src/settings');
   assert.deepEqual(clean({ size: 'big', energy: 'x', climb: 1, shortcut: 'rm -rf' }), DEFAULTS); assert.equal(clean({ size: 99 }).size, 1.6); assert.equal(clean({ shortcut: 'Control+Alt+M' }).shortcut, 'Control+Alt+M');
 });
+test('a normal window near the top of a big screen can still be climbed', () => {
+  const p = buildPlatforms({ x: 0, y: 25, w: 1920, h: 963 }, [{ id: 't', x: 213, y: 75, w: 661, h: 433 }], 112).find(q => q.id === 't');
+  assert.ok(p && p.y - 112 >= 25);
+});

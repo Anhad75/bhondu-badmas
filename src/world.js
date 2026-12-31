@@ -1,6 +1,6 @@
 // Works out which edges on the screen a cat can stand on.
 (function (root) {
-  const SHELF = 118;      // on a maximized window she walks under the tabs/toolbar instead of off the screen
+  const SHELF = 118;      // with no room above a window she walks under the tabs/toolbar instead of off the screen
   const MIN = 130;        // shortest ledge worth standing on
 
   // Cut the parts of [a,b] at height y that windows in front are covering.
@@ -22,7 +22,7 @@
     windows.forEach((w, i) => {
       let y = w.y;
       if (y < work.y + catHeight) {
-        if (w.w < work.w * .5 || w.h < work.h * .5) return;
+        if (w.w < 400 || w.h < 300) return;
         y = Math.max(w.y, work.y) + SHELF;
       }
       if (y > floor - 60) return;
