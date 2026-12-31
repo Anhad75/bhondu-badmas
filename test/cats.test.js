@@ -32,7 +32,7 @@ test('they fall when the window closes and ride along when it moves', () => {
   l.setWindows(work, [{ ...A, x: 260, y: 380 }]); assert.deepEqual([l.bhondu.x, l.bhondu.y], [460, 380]);
   l.setWindows(work, []); assert.ok(l.bhondu.falling); run(l, 2); assert.equal(l.bhondu.y, 816);
 });
-for (const scene of ['rest', 'wander', 'climb', 'love', 'care', 'miss', 'chase', 'angry', 'eat', 'sleep']) {
+for (const scene of ['rest', 'wander', 'climb', 'love', 'care', 'miss', 'chase', 'angry', 'eat', 'sleep', 'reunite']) {
   test(`the "${scene}" scene finishes from many starting points`, () => {
     for (let s = 0; s < 40; s++) {
       const l = new Life(work, { random: seeded(s * 77 + 5), scale: [.8, 1, 1.3][s % 3] }); l.setWindows(work, s % 4 ? [A, B] : [MAX]);
@@ -72,4 +72,16 @@ test('broken settings fall back to safe ones', () => {
 test('a normal window near the top of a big screen can still be climbed', () => {
   const p = buildPlatforms({ x: 0, y: 25, w: 1920, h: 963 }, [{ id: 't', x: 213, y: 75, w: 661, h: 433 }], 112).find(q => q.id === 't');
   assert.ok(p && p.y - 112 >= 25);
+});
+test('Bhondu never leaves her: they stay close, and find each other fast after a fall', () => {
+  let near = 0, all = 0, longest = 0;
+  for (let s = 1; s <= 5; s++) {
+    const l = new Life(work, { random: seeded(s * 313), energy: ['calm', 'normal', 'playful'][s % 3] }); l.setWindows(work, [A, B]); let alone = 0;
+    run(l, 3600, i => {
+      if (i % 5400 === 5399) l.setWindows(work, i % 10800 === 5399 ? [B] : [A, B]);
+      const d = Math.hypot(l.bhondu.x - l.badmas.x, l.bhondu.y - l.badmas.y); all++; if (d < 200) { near++; alone = 0; } else longest = Math.max(longest, ++alone / 30);
+    });
+  }
+  console.log(`close ${(near / all * 100).toFixed(1)}% of the time, longest apart ${longest.toFixed(1)}s`);
+  assert.ok(near / all > .9); assert.ok(longest < 25);
 });

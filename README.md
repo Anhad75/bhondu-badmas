@@ -52,11 +52,11 @@ In the settings you can also change their size, how lively they are, how often B
 
 ## What they do
 
-- **Live together:** they walk, run, chase each other, and sit side by side.
+- **Stick together:** Bhondu never leaves her side. They walk, run, climb and rest as a pair, and if something separates them, he runs straight back.
 - **Go anywhere:** they climb your browser and other windows, sit on top, and jump from app to app. Close a window they're sitting on and they drop to the next one.
 - **Get mad:** sometimes Badmas hisses and puffs up for no reason. Bhondu keeps trying. He pats her, licks her head, and brings food until she forgives him.
 - **Love each other:** they groom each other, rub heads, and sit forehead to forehead.
-- **Miss each other:** when she can't find him, she goes looking for him. Sometimes she's cross that he was gone.
+- **Be clingy:** if Bhondu looks away for a second, Badmas wants to know why.
 - **Eat and sleep:** the food bowl and the house appear when they're needed, then go away.
 
 ## They stay out of your way
