@@ -1,0 +1,7 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+body > * { position: absolute; left: 0; top: 0; pointer-events: none; will-change: transform; }
+.fade { transition: opacity .25s; }
+.shadow { border-radius: 50%; background: radial-gradient(closest-side, #0007, #0000); }
+.emote { font: 700 22px/1 "Segoe UI Emoji", "Segoe UI", sans-serif; color: #fff; text-shadow: 0 0 3px #000, 0 1px 4px #000a; white-space: nowrap; }
+.heart { font: 20px/1 "Segoe UI Emoji"; animation: float 1.7s ease-out forwards; }
+@keyframes float { 0% { opacity: 0; margin-top: 8px; } 20% { opacity: 1; } 100% { opacity: 0; margin-top: -48px; } }
