@@ -54,5 +54,18 @@ test('hours of life with windows moving: always on screen, never stuck, every sc
     });
   }
   for (const x of ['rest', 'wander', 'climb', 'love', 'care', 'miss', 'chase', 'angry', 'eat', 'sleep']) assert.ok(seen.has(x), x);
-  for (const x of ['sit', 'walk', 'run', 'hiss', 'sleep', 'eat', 'lick', 'pet', 'rub', 'grumpy']) assert.ok(clips.has(x), x);
+  for (const x of ['sit', 'walk', 'run', 'hiss', 'sleep', 'eat', 'lick', 'pet', 'rub', 'grumpy', 'groomed', 'petted', 'lean', 'sitdown', 'liedown']) assert.ok(clips.has(x), x);
+});
+test('licking always has someone being licked, close enough to touch', () => {
+  const l = new Life(work, { random: seeded(9) }); l.setWindows(work, [A, B]); let n = 0;
+  run(l, 7200, () => {
+    const [a, b] = l.cats; for (const [x, y] of [[a, b], [b, a]]) if (x.clip === 'lick' && y.clip === 'groomed') { n++; const d = Math.abs(x.x - y.x); assert.ok(d > 70 && d < 100, 'gap ' + d); assert.equal(x.face, -y.face); }
+  }); assert.ok(n > 100);
+});
+test('she never gets mad when that is switched off', () => {
+  const l = new Life(work, { random: seeded(4), temper: 'never' }); run(l, 7200, () => assert.notEqual(l.sceneName, 'angry'));
+});
+test('broken settings fall back to safe ones', () => {
+  const { clean, DEFAULTS } = require('../src/settings');
+  assert.deepEqual(clean({ size: 'big', energy: 'x', climb: 1, shortcut: 'rm -rf' }), DEFAULTS); assert.equal(clean({ size: 99 }).size, 1.6); assert.equal(clean({ shortcut: 'Control+Alt+M' }).shortcut, 'Control+Alt+M');
 });

@@ -13,7 +13,8 @@ def opt(name, default):
     return default
 SIZE, SAMPLES, HAIRS, CAT = opt('--size', 380), opt('--samples', 40), opt('--hairs', 120000), opt('--cat', 'badmas')
 OUT, JOBS = argv[0], argv[1:]
-FRAMES = {'sit': 36, 'walk': 16, 'run': 12, 'hiss': 24, 'sleep': 16, 'eat': 12, 'lick': 12, 'pet': 16, 'rub': 16, 'grumpy': 24}
+FRAMES = {'sit': 36, 'walk': 16, 'run': 12, 'hiss': 24, 'sleep': 16, 'eat': 12, 'lick': 16, 'pet': 16, 'rub': 16, 'grumpy': 24,
+          'groomed': 16, 'petted': 16, 'lean': 24, 'sitdown': 8, 'liedown': 8}
 BOY = CAT == 'bhondu'
 V = lambda *a: np.array(a, float)
 rng = np.random.default_rng(7)
@@ -192,6 +193,27 @@ def gait(p, duty, stride, lift, late=.45, curl=1.0):
     s = (p - duty) / (1 - duty); e = s * s * (3 - 2 * s)
     return stride * (e - .5), lift * math.sin(math.pi * s) ** 1.0, late * (1 - s) + curl * math.sin(math.pi * s) * (1 - .45 * s)
 
+def sitting(feet, w=0.):
+    sp = {'hip': V(-.46, 0, .47), 'mid': V(-.29, 0, .92), 'chest': V(.09, 0, 1.17), 'head': V(.36, 0, 1.70)}
+    for s, k in (('L', 1), ('R', -1)):
+        feet['F' + s] = (V(.40, .125 * k, .08), 0.); feet['H' + s] = (V(.10, .37 * k, .08), 0., V(-.28, .33 * k, .13))
+    return sp, feet, tail_path([V(-.95, -.12, .13), V(-.85, -.50, .10), V(-.35, -.68, .10), V(.12, -.66, .10), V(.42, -.50 - w, .11)])
+
+def between(a, b, k):
+    """Blend two poses joint by joint."""
+    global solve
+    real, got = solve, []
+    solve = lambda *x, **kw: got.append((x, kw))
+    try: ra, rb = pose(*a), pose(*b)
+    finally: solve = real
+    k = k * k * (3 - 2 * k); (xa, ka), (xb, kb) = got; m = lambda p, q: p + (q - p) * k
+    sp = {n: m(xa[0][n], xb[0][n]) for n in xa[0]}
+    x, y, _ = m(xa[1], xb[1]).T; x = norm(x); y = norm(y - x * (x @ y)); R = np.stack([x, y, np.cross(x, y)], 1)
+    ank = lambda q, n: q[2] if len(q) > 2 else q[0] + Ry(q[1]) @ (J['hok' + n[1]] - J['hto' + n[1]])
+    feet = {n: (m(p[0], xb[2][n][0]) + V(0, 0, .05 * math.sin(math.pi * k) if n[0] == 'F' else 0), m(p[1], xb[2][n][1]), *((m(ank(p, n), ank(xb[2][n], n)),) if n[0] == 'H' else ())) for n, p in xa[2].items()}
+    tail = lambda t0: [m(np.array(p), np.array(q)) for p, q in zip(xa[3](t0), xb[3](t0))]
+    return (solve(sp, R, feet, tail, earflat=m(ka.get('earflat', 0.), kb.get('earflat', 0.))),) + tuple(m(p, q) for p, q in zip(ra[1:], rb[1:]))
+
 def pose(action, f):
     """-> transforms, puff 0..1, blink 0..1, pupil width, look offset"""
     N = FRAMES[action]; u = f / N
@@ -209,11 +231,25 @@ def pose(action, f):
         sp = {'hip': V(-.62, 0, 1.12), 'mid': V(-.1, 0, 1.08), 'chest': V(.40, 0, .88), 'head': V(.98, 0, .70 + .035 * b)}
         t = tail_dirs([-.35 + .10 * i for i in range(NT)], [.25 * math.sin(TAU * u - i * .4) for i in range(NT)])
         return solve(sp, Ry(.62 + .07 * b), feet, t, jaw=.10 + .12 * b), 0., .45, .6, 0., .5 + .5 * b
-    if action == 'lick':
-        b = math.sin(TAU * u); b2 = math.cos(TAU * u)
-        sp = {'hip': J['hip'], 'mid': J['mid'], 'chest': J['chest'] + V(.03 * b2, 0, 0), 'head': HEAD + V(.05 + .04 * b2, 0, -.10 + .07 * b)}
-        t = tail_dirs([.45 + .09 * i for i in range(NT)], [.2 * math.sin(TAU * u - i * .4) for i in range(NT)])
-        return solve(sp, Rz(-.10) @ Ry(.10 - .24 * b), feet, t, jaw=.20), 0., .62, .7, 0., .65 + .35 * b2
+    if action in ('sitdown', 'liedown'):    # in-between poses; played backwards for getting up
+        return between(*{'sitdown': (('walk', 0), ('sit', 0)), 'liedown': (('sit', 0), ('groomed', 0))}[action], (f + 1) / (N + 1))
+    if action == 'lick':     # sits tall and combs the top of her head: tongue out going down, lift, again
+        st = (u * 2) % 1; down = float(smooth(.05, .55, st) * (1 - smooth(.62, 1.0, st))); out = float(smooth(.0, .15, st) * (1 - smooth(.50, .68, st)))
+        sp, feet, t = sitting(feet, .04 * math.sin(TAU * u)); sp['chest'] = V(.16, 0, 1.15); sp['head'] = V(.62 + .03 * down, 0, 1.63 - .09 * down)
+        return solve(sp, Rz(-.12) @ Ry(.50 + .22 * down) @ Rx(.06 * math.sin(TAU * u)), feet, t, jaw=.02 + .16 * out), 0., .72, .7, 0., out
+    if action == 'groomed':  # lies with her head up, eyes shut, pushing into every stroke
+        st = (u * 2) % 1; down = float(smooth(.05, .55, st) * (1 - smooth(.62, 1.0, st))); sw = math.sin(TAU * u)
+        sp = {'hip': V(-.50, 0, .45), 'mid': V(-.08, 0, .56), 'chest': V(.32, 0, .56), 'head': V(.68 - .02 * down, 0, .97 - .045 * down)}
+        for s, k in (('L', 1), ('R', -1)):
+            feet['F' + s] = (V(.80, .15 * k, .08), 0.); feet['H' + s] = (V(-.12, .36 * k, .08), 0., V(-.50, .34 * k, .13))
+        t = tail_path([V(-1.02, -.14, .13), V(-.92, -.52, .10), V(-.45, -.72, .10), V(.05, -.72, .10), V(.38, -.60 - .05 * sw, .11)])
+        return solve(sp, Rz(-.22) @ Ry(-.06 + .12 * down) @ Rx(.10 * sw), feet, t, earflat=.12 + .22 * down), 0., 1., .6, 0., 0.
+    if action == 'petted':   # sitting, eyes shut, head rolling into the paw
+        b = math.sin(TAU * u * 2); sp, feet, t = sitting(feet, .03 * b); sp['head'] = V(.40, 0, 1.66 - .025 * b)
+        return solve(sp, Rz(-.20) @ Ry(.10 + .06 * b) @ Rx(.16 + .07 * b), feet, t, earflat=.15 + .12 * b), 0., 1., .6, 0., 0.
+    if action == 'lean':     # foreheads together, breathing slowly
+        br = math.sin(TAU * u); sp, feet, t = sitting(feet, .04 * math.sin(TAU * u)); sp['chest'] = V(.14, 0, 1.15 + .010 * br); sp['head'] = V(.52, 0, 1.60 + .014 * br)
+        return solve(sp, Rz(-.10) @ Ry(.42 + .025 * br) @ Rx(.05 * br), feet, t, earflat=.06), 0., 1., .6, 0., 0.
     if action == 'pet':
         b = math.sin(TAU * u * 2)
         sp = {'hip': V(-.46, 0, .47), 'mid': V(-.28, 0, .93), 'chest': V(.12, 0, 1.18), 'head': V(.44, 0, 1.70)}
@@ -380,7 +416,7 @@ def area(name, loc, target, size, power, color=(1, 1, 1)):
     l = bpy.data.lights.new(name, 'AREA'); l.size = size; l.energy = power; l.color = color
     o = bpy.data.objects.new(name, l); o.location = loc; o.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
 
-GAZE = {'sit': -.24, 'walk': -.36, 'run': -.34, 'hiss': -.36, 'sleep': 0, 'eat': 0, 'lick': -.1, 'pet': -.15, 'rub': 0, 'grumpy': -.30}
+GAZE = {'sit': -.24, 'walk': -.36, 'run': -.34, 'hiss': -.36, 'sleep': 0, 'eat': 0, 'lick': -.1, 'pet': -.15, 'rub': 0, 'groomed': 0, 'petted': 0, 'lean': 0, 'sitdown': -.24, 'liedown': -.1, 'grumpy': -.30}
 
 def main():
     from mathutils import Vector
@@ -431,7 +467,7 @@ def main():
     lids = {(e, k): obj('lid', lv, lf, lidm) for e in 'LR' for k in (1, -1)}
     nv = sv * V(.034, .050, .034); nv[:, 1] *= .62 + .38 * smooth(-.03, .02, nv[:, 2]); nv += V(1.462, 0, 1.590)
     nose = obj('nose', nv, sq, mat('nose', Base_Color=(.62, .24, .20, 1) if BOY else (.035, .02, .022, 1), Roughness=.32, Coat_Weight=.3))
-    tonv = sv * V(.13, .062, .016) + V(1.30, 0, 1.462); tongue = obj('tongue', tonv, sq, mat('tongue', Base_Color=(.62, .16, .18, 1), Roughness=.35))
+    tonv = sv * V(.13, .060, .015) + V(1.30, 0, 1.462); tongue = obj('tongue', tonv, sq, mat('tongue', Base_Color=(.62, .16, .18, 1), Roughness=.35))
     def spike(base, d, l, r, n=12):
         d = norm(d); a = norm(np.cross(d, V(0, 1, .1))); b = np.cross(d, a); ring = [base + r * (1 - u) ** .7 * (math.cos(i * TAU / n) * a + math.sin(i * TAU / n) * b) + d * l * u for u in (0, .35, .7, .93, 1.) for i in range(n)]
         return np.array(ring), [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(4) for i in range(n)]
@@ -461,7 +497,7 @@ def main():
             fn = np.cross(pv[tri[:, 1]] - pv[tri[:, 0]], pv[tri[:, 2]] - pv[tri[:, 0]]); vn = np.zeros_like(pv)
             for k in range(3): np.add.at(vn, tri[:, k], fn)
             setv(bodyo, pv); wind = {'run': V(-.22, 0, .02 * math.sin(f)), 'walk': V(-.03, 0, 0)}.get(action, V(0, 0, 0))
-            setc(furo, fur.strands(pv, norm(vn), puff, wind)); setv(nose, ap('head', nv)); setv(tongue, ap('jaw', tonv * V(1 + .5 * lick, 1, 1) + V(-.65 * lick + .09 * lick, 0, .006 * lick))); setc(who, ap('head', WH.reshape(-1, 3))); setc(lidfur, ap('head', LF)); setc(lash, ap('head', LL)); lidfur.hide_render = lash.hide_render = blink < .85
+            setc(furo, fur.strands(pv, norm(vn), puff, wind)); setv(nose, ap('head', nv)); tv = tonv + V(.115 * lick, 0, .008 * lick); past = np.maximum(tv[:, 0] - 1.42, 0); tv[:, 2] -= lick * 3.2 * past ** 2 + .25 * lick * past; tv[:, 1] *= 1 + 1.2 * past; setv(tongue, ap('jaw', tv)); setc(who, ap('head', WH.reshape(-1, 3))); setc(lidfur, ap('head', LF)); setc(lash, ap('head', LL)); lidfur.hide_render = lash.hide_render = blink < .85
             opened = float(np.clip((math.asin(-(T['head'][0].T @ T['jaw'][0])[2, 0]) + .05) / .2, 0, 1))
             bodyo.data.color_attributes['Col'].data.foreach_set('color', np.c_[col + pink * opened, np.ones(len(v))].astype(np.float32).ravel())
             tongue.hide_render = opened < .05 and lick < .05

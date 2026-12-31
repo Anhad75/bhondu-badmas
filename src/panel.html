@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+<title>Bhondu and Badmas</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+<header><canvas id="pair" width="380" height="190" role="img" aria-label="Bhondu and Badmas, forehead to forehead"></canvas>
+<h1><span class="b">Bhondu</span> <span class="amp">&amp;</span> Badmas</h1></header>
+<main>
+<label class="row big"><span>Cats on my screen<small id="hint"></small></span><input type="checkbox" role="switch" id="shown"></label>
+
+<h2>Right now</h2>
+<div id="scenes"></div>
+
+<h2>How they behave</h2>
+<div class="row"><span id="l1">Energy</span><div class="seg" data-key="energy" role="radiogroup" aria-labelledby="l1"><button data-v="calm">Calm</button><button data-v="normal">Normal</button><button data-v="playful">Playful</button></div></div>
+<div class="row"><span id="l2">Badmas gets mad</span><div class="seg" data-key="temper" role="radiogroup" aria-labelledby="l2"><button data-v="never">Never</button><button data-v="sometimes">Sometimes</button><button data-v="often">Often</button></div></div>
+<label class="row"><span>Climb on my windows</span><input type="checkbox" role="switch" data-set="climb"></label>
+
+<h2>How they look</h2>
+<label class="row"><span>Size</span><input type="range" id="size" min="0.6" max="1.6" step="0.1"><output id="sizeout"></output></label>
+<label class="row"><span>Hearts and reactions</span><input type="checkbox" role="switch" data-set="emotes"></label>
+<label class="row"><span>Shadows</span><input type="checkbox" role="switch" data-set="shadows"></label>
+<label class="row"><span>See-through near my mouse</span><input type="checkbox" role="switch" data-set="fade"></label>
+
+<h2>App</h2>
+<div class="row"><span>Show or hide shortcut<small id="keynote"></small></span><button id="key" class="key"></button></div>
+<label class="row"><span id="loginlabel">Start with my computer</span><input type="checkbox" role="switch" id="login"></label>
+<div class="row"><span class="dim" id="version"></span><button id="quit" class="plain">Quit the cats</button></div>
+</main>
+<script src="../assets/clips.js"></script><script src="panel.js"></script>
+</body></html>

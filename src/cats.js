@@ -6,15 +6,15 @@
 
   class Cat {
     constructor(name, x, y) {
-      Object.assign(this, { name, x, y, face: 1, rot: 0, clip: 'sit', t: 0, plat: 'floor', air: false, falling: false, vy: 0, emote: null, z: 0 });
+      Object.assign(this, { name, x, y, face: 1, rot: 0, clip: 'sit', t: 0, plat: 'floor', air: false, falling: false, vy: 0, emote: null, z: 0, front: false, speed: 0 });
     }
-    set(clip) { if (this.clip !== clip) { this.clip = clip; this.t = 0; } }
+    set(clip, back = false) { if (this.clip !== clip || this.back !== back) { this.clip = clip; this.back = back; this.t = 0; } }
     look(x) { if (Math.abs(x - this.x) > 1) this.face = x > this.x ? 1 : -1; }
   }
 
   class Life {
-    constructor(work, { random = Math.random, scale = 1 } = {}) {
-      this.random = random; this.scale = scale; this.work = work; this.windows = []; this.dt = 0;
+    constructor(work, { random = Math.random, scale = 1, energy = 'normal', temper = 'sometimes' } = {}) {
+      this.energy = energy; this.temper = temper; this.random = random; this.scale = scale; this.work = work; this.windows = []; this.dt = 0;
       this.catHeight = 112 * scale;
       this.platforms = W.buildPlatforms(work, [], this.catHeight);
       const floor = work.y + work.h, cx = work.x + work.w * .62;
@@ -28,7 +28,7 @@
     rnd(a, b) { return a + (b - a) * this.random(); }
     chance(p) { return this.random() < p; }
     floorY() { return this.work.y + this.work.h; }
-    heart(cat) { this.hearts.push({ x: cat.x + cat.face * 34 * this.scale, y: cat.y - 92 * this.scale }); }
+    heart(cat) { this.hearts.push({ x: cat.x + cat.face * 34 * this.scale, y: cat.y - 116 * this.scale }); }
     say(cat, what, secs = 2) { cat.emote = { what, left: secs }; }
 
     platformOf(cat) { return this.platforms.find(p => p.id === cat.plat && cat.x >= p.x1 - 3 && cat.x <= p.x2 + 3); }
@@ -57,7 +57,7 @@
       this.scene = null;
       if (this.bowl) this.bowl.gone = true;
       if (this.house) this.house.gone = true;
-      for (const c of this.cats) { if (c.air) { c.air = false; c.falling = true; c.vy = 0; c.rot = 0; c.plat = null; c.set('run'); } if (!c.falling) c.set('sit'); }
+      for (const c of this.cats) { if (c.air) { c.air = false; c.falling = true; c.vy = 0; c.rot = 0; c.plat = null; c.set('run'); } c.front = false; if (!c.falling) c.set('sit'); }
     }
 
     tick(dt) {
@@ -87,7 +87,8 @@
       if (this.wish) { const w = this.wish; this.wish = null; return w; }
       if (this.hunger > .85) return 'eat';
       if (this.sleepy > .85) return 'sleep';
-      const options = { rest: 5, wander: 2.5, climb: 2.5, love: 2, care: 2, miss: 1.6, chase: 1.2, angry: 1.4 };
+      const lively = { calm: .45, normal: 1, playful: 2 }[this.energy], cross = { never: 0, sometimes: 1.4, often: 5 }[this.temper];
+      const options = { rest: 5 / lively, wander: 2.5 * lively, climb: 2.5 * lively, love: 2.2, care: 2.4, miss: cross ? 1.6 : 1.2, chase: 1.2 * lively, angry: cross };
       delete options[this.last];
       let r = this.random() * Object.values(options).reduce((a, b) => a + b, 0);
       for (const [name, w] of Object.entries(options)) if ((r -= w) <= 0) return name;
@@ -97,15 +98,26 @@
     /* ---- small actions ---- */
     *wait(s) { while ((s -= this.dt) > 0) yield; }
     *act(c, clip, s) { c.set(clip); yield* this.wait(s); }
+    // Move between standing, sitting and lying the way a cat does, instead of popping.
+    *settle(c, clip) {
+      const level = k => ['sleep', 'groomed'].includes(k) ? 2 : ['sit', 'pet', 'petted', 'lick', 'lean', 'grumpy'].includes(k) ? 1 : 0;
+      for (let from = level(c.clip), to = level(clip); from !== to; from += Math.sign(to - from)) {
+        const down = to > from, low = down ? from : from - 1; c.set(low ? 'liedown' : 'sitdown', !down); yield* this.wait(.45);
+      }
+      c.set(clip);
+    }
+    *pose(a, x, b, y, s) { yield* this.both(this.settle(a, x), this.settle(b, y)); a.t = b.t = 0; yield* this.wait(s); }
     *both(...gens) { let live = gens; while (live.length) { live = live.filter(g => !g.next().done); if (live.length) yield; } }
 
     *walk(c, x, fast) {
       const p = this.platformOf(c); if (!p) return;
-      x = clamp(x, p.x1 + 18, p.x2 - 18);
+      x = clamp(x, p.x1 + 18, p.x2 - 18); c.speed = .25;
+      if (Math.abs(x - c.x) > 6 && !fast) yield* this.settle(c, 'walk');
       while (Math.abs(x - c.x) > 2) {
         const far = Math.abs(x - c.x), run = fast || far > 420;
         c.look(x); c.set(run && far > 40 ? 'run' : 'walk');
-        c.x += Math.sign(x - c.x) * Math.min(far, (c.clip === 'run' ? RUN : WALK) * this.scale * this.dt);
+        c.speed = Math.min(1, c.speed + this.dt * 2.5);
+        c.x += Math.sign(x - c.x) * Math.min(far, (c.clip === 'run' ? RUN : WALK) * c.speed * this.scale * this.dt);
         yield;
       }
     }
@@ -168,8 +180,9 @@
 
     /* ---- scenes ---- */
     *rest() {
-      const s = this.rnd(12, 26); this.bhondu.set('sit'); this.badmas.set('sit');
-      yield* this.wait(s / 2); if (this.chance(.5)) this.bhondu.look(this.badmas.x); if (this.chance(.5)) this.badmas.look(this.bhondu.x); yield* this.wait(s / 2);
+      const { bhondu: b, badmas: m } = this, s = this.rnd(12, 26);
+      yield* this.both(this.settle(b, 'sit'), this.settle(m, 'sit'));
+      yield* this.wait(s / 2); if (this.chance(.5)) b.look(m.x); if (this.chance(.5)) m.look(b.x); yield* this.wait(s / 2);
     }
     *stroll(c) {
       const p = this.platformOf(c); if (!p) return;
@@ -188,19 +201,34 @@
       const up = other.filter(p => p.id !== 'floor'), p = pick(this, up.length ? up : other);
       if (p) yield* this.sitTogether(p); else yield* this.wander();
     }
+    // One licks the top of the other's head while they lie there with their eyes shut.
+    *groom(a, b, secs) {
+      if (!(yield* this.meet(a, b, 84))) return false;
+      a.front = true; yield* this.pose(a, 'lick', b, 'groomed', secs / 2); this.heart(b); yield* this.wait(secs / 2); this.heart(b);
+      a.front = false; yield* this.both(this.settle(a, 'sit'), this.settle(b, 'sit')); return true;
+    }
+    *patting(a, b, secs) {
+      if (!(yield* this.meet(a, b, 82))) return false;
+      a.front = true; yield* this.pose(a, 'pet', b, 'petted', secs); this.heart(b); a.front = false; a.set('sit'); b.set('sit'); return true;
+    }
+    // Sit forehead to forehead and just be there.
+    *closeness(a, b, secs) {
+      if (!(yield* this.meet(a, b, 74))) return false;
+      yield* this.pose(a, 'lean', b, 'lean', 1); for (let i = 0; i < secs / 3; i++) { this.heart(i % 2 ? a : b); yield* this.wait(3); }
+      a.set('sit'); b.set('sit'); return true;
+    }
     *love() {
       const [a, b] = this.chance(.5) ? [this.bhondu, this.badmas] : [this.badmas, this.bhondu];
-      b.set('sit'); if (!(yield* this.meet(a, b, 128))) return;
-      a.set('rub'); b.set('rub'); yield* this.kisses(a, 4);
-      yield* this.care();
+      if (!(yield* this.meet(a, b, 124))) return;
+      yield* this.pose(a, 'rub', b, 'rub', .5); yield* this.kisses(a, 4);
+      if (yield* this.closeness(a, b, this.rnd(6, 12))) if (this.chance(.5)) yield* this.care();
     }
     *care() {
-      const { bhondu: b, badmas: m } = this; m.set('sit');
-      if (!(yield* this.meet(b, m, 104))) return;
-      m.set('sit'); yield* this.act(b, 'lick', this.rnd(3, 6)); this.heart(m);
-      yield* this.meet(b, m, 84); m.set('sit'); yield* this.act(b, 'pet', this.rnd(3, 5)); this.heart(b);
-      if (this.chance(.5)) { yield* this.meet(b, m, 104); b.set('sit'); yield* this.act(m, 'lick', 3); this.heart(b); }
-      b.set('sit'); m.set('sit'); yield* this.wait(3);
+      const { bhondu: b, badmas: m } = this;
+      if (!(yield* this.groom(b, m, this.rnd(6, 11)))) return;
+      if (this.chance(.6)) yield* this.patting(b, m, this.rnd(3, 5));
+      if (this.chance(.45)) yield* this.groom(m, b, 5);
+      yield* this.closeness(b, m, 6); yield* this.wait(3);
     }
     // She can't find him, goes looking, and lets him know what she thinks about that.
     *miss() {
@@ -208,7 +236,7 @@
       yield* this.both(this.stroll(b), (function* (l) { m.set('sit'); yield* l.wait(3); l.say(m, '?', 2.5); yield* l.wait(2); })(this));
       b.set('sit'); if (!(yield* this.meet(m, b, 128, true))) return;
       if (this.chance(.35)) { this.say(m, '💢', 2); yield* this.act(m, 'grumpy', 3); this.say(b, '…', 2); yield* this.wait(1.5); }
-      m.set('rub'); b.set('rub'); yield* this.kisses(m, 4); m.set('sit'); b.set('sit'); yield* this.wait(4);
+      yield* this.pose(m, 'rub', b, 'rub', .4); yield* this.kisses(m, 3); yield* this.closeness(m, b, 8);
     }
     *chase() {
       const [a, b] = this.chance(.5) ? [this.bhondu, this.badmas] : [this.badmas, this.bhondu];
@@ -232,13 +260,14 @@
           const p = this.platformOf(b); if (!p) break;
           yield* this.walk(b, b.x + Math.sign(b.x - m.x || 1) * 110 * this.scale); b.look(m.x); this.say(b, '…', 2.5); yield* this.act(b, 'sit', 3); continue;
         }
-        yield* this.meet(b, m, 84); yield* this.act(b, 'pet', 4); m.set('sit');
-        yield* this.meet(b, m, 104); yield* this.act(b, 'lick', 4); this.heart(m); this.mad = 0;
+        if (!(yield* this.meet(b, m, 84))) break;
+        b.front = true; yield* this.settle(b, 'pet'); yield* this.wait(3);        // she holds out for a bit
+        m.set('petted'); this.heart(m); yield* this.wait(2); b.front = false; this.mad = 0;
+        yield* this.groom(b, m, 6);
       }
       this.mad = 0; b.set('sit'); m.set('sit');
       if (this.hunger > .4 && this.chance(.5)) return yield* this.eat();
-      if (yield* this.meet(m, b, 128)) { m.set('rub'); b.set('rub'); yield* this.kisses(b, 3); }
-      b.set('sit'); m.set('sit'); yield* this.wait(4);
+      yield* this.closeness(m, b, 8); yield* this.wait(3);
     }
     *eat() {
       const { bhondu: b, badmas: m, scale: s } = this, x = clamp(b.x, this.work.x + 170 * s, this.work.x + this.work.w - 170 * s);
@@ -254,11 +283,12 @@
       const { bhondu: b, badmas: m, scale: s } = this, right = m.x > this.work.x + this.work.w / 2;
       const x = right ? this.work.x + this.work.w - 170 * s : this.work.x + 170 * s;
       this.say(m, '🥱', 2.5); yield* this.wait(1.5); this.house = { x, y: this.floorY(), show: 0 };
-      yield* this.both(this.go(m, 'floor', x + 30 * s), (function* (l) { yield* l.wait(1.2); yield* l.go(b, 'floor', x - 32 * s); })(this));
-      m.set('sit'); m.look(b.x); b.look(m.x); yield* this.act(b, 'pet', 4);  // he pats her to sleep
-      m.face = 1; m.set('sleep'); this.heart(b); yield* this.wait(2); b.face = 1; b.set('sleep');
+      yield* this.both(this.go(m, 'floor', x + 40 * s), (function* (l) { yield* l.wait(1.2); yield* l.go(b, 'floor', x - 44 * s); })(this));
+      m.set('sit'); m.look(b.x); b.look(m.x); b.front = true;
+      yield* this.settle(m, 'groomed'); yield* this.settle(b, 'lick'); b.t = m.t = 0; yield* this.wait(5);   // he licks her to sleep
+      b.front = false; b.set('sit'); m.set('sleep'); this.heart(b); yield* this.wait(2); yield* this.settle(b, 'sleep');
       for (let i = this.rnd(6, 12); i > 0; i--) { this.say(m, '💤', 3); yield* this.wait(5); this.say(b, '💤', 3); yield* this.wait(5); }
-      this.sleepy = 0; m.set('sit'); b.set('sit'); yield* this.wait(2); this.heart(m);
+      this.sleepy = 0; yield* this.both(this.settle(m, 'sit'), this.settle(b, 'sit')); yield* this.wait(2); this.heart(m);
       if (this.house) this.house.gone = true; yield* this.wait(1);
     }
   }

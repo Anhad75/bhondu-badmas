@@ -2,7 +2,7 @@
 import sys, os, glob, json
 from PIL import Image
 here = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets')
-FPS = dict(sit=12, walk=28, run=26, hiss=12, sleep=6, eat=12, lick=14, pet=14, rub=14, grumpy=12)
+FPS = dict(sit=12, walk=28, run=26, hiss=12, sleep=6, eat=12, lick=14, pet=14, rub=14, grumpy=12, groomed=14, petted=14, lean=8, sitdown=18, liedown=18)
 FOOT = (195, 308)      # where the ground under the cat is, in the full picture
 meta = {}
 for cat in ('bhondu', 'badmas'):

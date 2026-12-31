@@ -1,0 +1,41 @@
+name: Build and test
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, name: mac-apple-chip }
+          - { os: macos-15-intel, name: mac-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: test -d node_modules/electron/dist || node node_modules/electron/install.js
+      - run: npm test
+      - name: Run the real app with a window open
+        run: |
+          open -a TextEdit README.md; sleep 6
+          NEED_WINDOW=1 npx electron test/smoke.js smoke
+      - run: npm run build
+      - name: Start the finished download
+        run: |
+          mkdir try && ditto -x -k dist/Bhondu-and-Badmas-${{ matrix.name }}.zip try
+          CATS_DATA="$PWD/try/data" "try/Bhondu and Badmas.app/Contents/MacOS/Bhondu and Badmas" --remote-debugging-port=9333 & sleep 12
+          curl -s http://127.0.0.1:9333/json | grep -q index.html
+          kill %1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'pictures-${{ matrix.name }}', path: smoke }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'download-${{ matrix.name }}', path: 'dist/*.zip', compression-level: 0 }
